@@ -1,9 +1,8 @@
-const CACHE_NAME = 'cipher-v7';
+const CACHE_NAME = 'cipher-v8';
 
 const APP_SHELL = [
   './',
   './index.html',
-  './crypto-v3.js',
   './crypto-v4.js',
   './recovery-phrase.js',
   './vendor/argon2.umd.min.js',

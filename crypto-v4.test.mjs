@@ -8,11 +8,9 @@ const hashwasmModule = await import('../vendor/argon2.umd.min.js');
 globalThis.hashwasm = globalThis.hashwasm || hashwasmModule.default || hashwasmModule;
 await import('../vendor/bip39-en.js');
 await import('../recovery-phrase.js');
-await import('../crypto-v3.js');
 await import('../crypto-v4.js');
 
 const R = globalThis.CipherRecoveryPhrase;
-const V3 = globalThis.CipherV3;
 const V4 = globalThis.CipherV4;
 
 async function expectCode(action, code) {
@@ -89,14 +87,8 @@ async function run() {
   assert.equal(decryptedFile.type, 'text/plain');
   assert.deepEqual(new Uint8Array(decryptedFile.buffer), fileBytes);
 
-  const oldPassword = 'existing CIPHER3 password';
-  const oldText = await V3.encryptText('舊版可解密', oldPassword);
-  assert.equal(await V3.decryptText(oldText, oldPassword), '舊版可解密');
-  assert.equal(V4.looksLikeLegacyText(oldText), true);
-  const oldFile = await V3.encryptFile(new Blob([fileBytes]), oldPassword, { name: 'old.txt', type: 'text/plain' });
-  assert.equal(V3.isV3File(oldFile), true);
-  assert.equal(V4.isLegacyFile(oldFile), true);
-  assert.deepEqual(new Uint8Array((await V3.decryptFile(oldFile, oldPassword)).buffer), fileBytes);
+  assert.equal(V4.looksLikeLegacyText('CIPHER3:abc'), true);
+  assert.equal(V4.isLegacyFile(new Uint8Array([0x43, 0x49, 0x50, 0x48, 3])), true);
 
   // 前綴大小寫不敏感（手機備忘錄／鍵盤可能改動開頭），本體仍區分大小寫。
   const caseText = await V4.encryptText('大小寫測試', phrase);

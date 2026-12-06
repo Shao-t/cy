@@ -385,7 +385,6 @@
 <script src="vendor/argon2.umd.min.js"></script>
 <script src="vendor/bip39-en.js"></script>
 <script src="recovery-phrase.js"></script>
-<script src="crypto-v3.js"></script>
 <script src="crypto-v4.js"></script>
 <script>
 // ── PIXEL APPLE-STYLE LAPTOP ──
@@ -443,7 +442,7 @@
 
 // ── STATE ──
 let currentMode='text', unifiedFile=null, fileIsEnc=false, _clearTimer=null;
-let cryptoReady=false, textIsLegacyMode=false, textCipherVersion=0, fileCipherVersion=0;
+let cryptoReady=false, textIsLegacyMode=false;
 // 保留舊名稱供底層函式使用
 let encFile=null, decFile=null;
 
@@ -488,8 +487,6 @@ function updateLockTimer(){
 // ── STRENGTH ──
 async function updateStrength(pw,barId,lblId){
   const bar=document.getElementById(barId),lbl=document.getElementById(lblId);
-  const legacyUnlock=(barId==='sbar'&&textCipherVersion===3)||(barId==='sbar2'&&fileCipherVersion===3);
-  if(legacyUnlock){bar.style.width='100%';bar.style.background='var(--border)';lbl.textContent='舊版密碼';return;}
   if(!pw){bar.style.width='0%';bar.style.background='var(--border)';lbl.textContent='—';return;}
   if(!window.CipherRecoveryPhrase){bar.style.width='25%';bar.style.background='var(--red)';lbl.textContent='無法驗證';return;}
   const snapshot=pw;
@@ -545,14 +542,14 @@ async function requireRecovery(inputId,confirmId){
   return result.normalized;
 }
 
-function setRecoveryUi(kind,isEncryption,legacyV3=false){
+function setRecoveryUi(kind,isEncryption){
   const isText=kind==='text';
   const tools=document.getElementById(isText?'recovery-tools-text':'recovery-tools-file');
   const label=document.getElementById(isText?'pw-label-text':'pw-label-file');
   const input=document.getElementById(isText?'pw-unified':'fpw-unified');
   tools.style.display=isEncryption?'':'none';
-  label.textContent=isEncryption?'英文復原詞':(legacyV3?'舊版 CIPHER3 密碼':'8＋1 英文復原詞');
-  input.placeholder=isEncryption?'8 個英文隨機詞＋1 個校驗詞':(legacyV3?'輸入原本的 CIPHER3 密碼':'貼上 8＋1 英文復原詞');
+  label.textContent=isEncryption?'英文復原詞':'8＋1 英文復原詞';
+  input.placeholder=isEncryption?'8 個英文隨機詞＋1 個校驗詞':'貼上 8＋1 英文復原詞';
 }
 
 // ── UI MODE ──
@@ -563,7 +560,7 @@ function swMode(m){
   document.getElementById('m-text').className='type-btn'+(m==='text'?' on':'');
   document.getElementById('m-file').className='type-btn'+(m==='file'?' on':'');
   // 重置 hint
-    if(m==='text') setActionHint('idle','等待輸入','貼入 CIPHER4: 或 CIPHER3: 密文會自動切換為解密模式');
+    if(m==='text') setActionHint('idle','等待輸入','貼入 CIPHER4: 密文會自動切換為解密模式');
   else setActionHint('idle','等待選擇','選擇 .enc 檔案會自動切換為解密模式');
 }
 
@@ -578,15 +575,14 @@ function setActionHint(type, badge, desc){
 // ── 文字模式自動偵測 ──
 // 新版密文使用明確前綴；舊 hex 格式只顯示不支援，不得再次加密。
 function looksLikeCiphertext(val){
-  return !!((window.CipherV4&&CipherV4.looksLikeV4Text(val))||(window.CipherV3&&CipherV3.looksLikeV3Text(val)));
+  return !!(window.CipherV4&&CipherV4.looksLikeV4Text(val));
 }
 
 let textIsDecMode=false;
 function detectMode(val){
   const wasDecMode=textIsDecMode;
   textIsDecMode=looksLikeCiphertext(val);
-  textCipherVersion=window.CipherV4&&CipherV4.looksLikeV4Text(val)?4:(window.CipherV3&&CipherV3.looksLikeV3Text(val)?3:0);
-  textIsLegacyMode=!!(window.CipherV3&&CipherV3.looksLikeLegacyText(val));
+  textIsLegacyMode=!!(window.CipherV4&&CipherV4.looksLikeLegacyText(val));
 
   const btn=document.getElementById('main-action-btn');
   const inputLbl=document.getElementById('input-lbl');
@@ -600,8 +596,8 @@ function detectMode(val){
     btn.style.background='var(--red)';
     btn.disabled=true;
     inputLbl.textContent='舊版密文';
-    setRecoveryUi('text',false,false);
-    setActionHint('idle','格式不支援','CIPHER2 與 PBKDF2 舊密文無法在 CIPHER4 解密');
+    setRecoveryUi('text',false);
+    setActionHint('idle','格式不支援','CIPHER2、CIPHER3 與 PBKDF2 舊密文無法在 CIPHER4 解密');
     document.getElementById('unified-output').value='';
     outputField.style.display='none';
   } else if(textIsDecMode){
@@ -611,9 +607,9 @@ function detectMode(val){
     btn.style.background='var(--green)';
     btn.disabled=!cryptoReady;
     inputLbl.textContent='密文';
-    setRecoveryUi('text',false,textCipherVersion===3);
+    setRecoveryUi('text',false);
     updateStrength(document.getElementById('pw-unified').value,'sbar','slbl');
-    setActionHint('dec','解密模式',textCipherVersion===3?'偵測到 CIPHER3，輸入原本密碼後解密':'偵測到 CIPHER4，貼上 8＋1 復原詞後解密');
+    setActionHint('dec','解密模式','偵測到 CIPHER4，貼上 8＋1 復原詞後解密');
     // 有輸出時清除（切換方向）
     if(!wasDecMode){ document.getElementById('unified-output').value=''; outputField.style.display='none'; }
   } else {
@@ -623,7 +619,7 @@ function detectMode(val){
     btn.style.background='';
     btn.disabled=!cryptoReady;
     inputLbl.textContent='輸入文字';
-    setRecoveryUi('text',true,false);
+    setRecoveryUi('text',true);
     updateStrength(document.getElementById('pw-unified').value,'sbar','slbl');
     if(val.trim()==='') setActionHint('idle','等待輸入','產生 8＋1 復原詞後加密；貼入 CIPHER4: 可解密');
     else setActionHint('enc','加密模式','使用 8＋1 復原詞進行 88-bit 中等保護');
@@ -636,9 +632,9 @@ async function doUnified(){
   const pw=document.getElementById('pw-unified').value;
   const input=document.getElementById('unified-input').value;
   const btn=document.getElementById('main-action-btn');
-  if(textIsLegacyMode){stat('CIPHER2 與 PBKDF2 舊密文不受支援','ok');return;}
+  if(textIsLegacyMode){stat('CIPHER2、CIPHER3 與 PBKDF2 舊密文不受支援','ok');return;}
   if(!cryptoReady){stat('Argon2id 模組尚未就緒','ok');return;}
-  if(!pw){stat(textCipherVersion===3?'請輸入舊版密碼':'請貼上或產生 8＋1 復原詞','ok');return;}
+  if(!pw){stat('請貼上或產生 8＋1 復原詞','ok');return;}
   if(!input.trim()){stat('請輸入文字','ok');return;}
 
   const outputField=document.getElementById('output-field');
@@ -652,8 +648,7 @@ async function doUnified(){
     btn.textContent='正在衍生金鑰…';
     stat('正在使用 Argon2id 衍生金鑰','ok');
     try{
-      const cipher=textCipherVersion===3?CipherV3:CipherV4;
-      const plain=await cipher.decryptText(input,pw);
+      const plain=await CipherV4.decryptText(input,pw);
       outputTA.style.color='';
       outputTA.value=plain;
       outputLbl.textContent='解密結果';
@@ -666,8 +661,8 @@ async function doUnified(){
       console.error(e);
       if(e&&e.code==='AUTH_FAILED') recordFail();
       outputTA.value=e&&e.code==='LEGACY_FORMAT'
-        ?'CIPHER2 與 PBKDF2 舊密文不受支援'
-        :(e&&['INVALID_WORD_COUNT','UNKNOWN_WORD','CHECKSUM_MISMATCH'].includes(e.code)?e.message:'解密失敗 — 復原詞／密碼錯誤、格式無效或資料已損毀');
+        ?'CIPHER2、CIPHER3 與 PBKDF2 舊密文不受支援'
+        :(e&&['INVALID_WORD_COUNT','UNKNOWN_WORD','CHECKSUM_MISMATCH'].includes(e.code)?e.message:'解密失敗 — 復原詞錯誤、格式無效或資料已損毀');
       outputTA.style.color=var_red();
       outputField.style.display='';
     }finally{
@@ -715,15 +710,7 @@ function clearUnified(){
 
 // ── 檔案模式：自動偵測 ──
 async function identifyEncryptedFile(file){
-  fileCipherVersion=0;
-  if(!file||!file.name.toLowerCase().endsWith('.enc')){setRecoveryUi('file',true,false);return;}
-  try{
-    const head=await file.slice(0,8).arrayBuffer();
-    if(CipherV4.isV4File(head))fileCipherVersion=4;
-    else if(CipherV3.isV3File(head))fileCipherVersion=3;
-  }catch(e){console.warn('Unable to inspect encrypted file header',e);}
-  setRecoveryUi('file',false,fileCipherVersion===3);
-  updateStrength(document.getElementById('fpw-unified').value,'sbar2','slbl2');
+  setRecoveryUi('file',!(file&&file.name.toLowerCase().endsWith('.enc')));
 }
 
 async function fileSelectedUnified(){
@@ -743,7 +730,7 @@ async function fileSelectedUnified(){
     btn.textContent='解密檔案';
     btn.style.background='var(--green)';
     lbl.textContent='已選擇加密檔案';
-    setActionHint('dec','解密模式',fileCipherVersion===3?'偵測到 CIPHER3，輸入原本密碼':'偵測到加密檔，貼上 8＋1 復原詞');
+    setActionHint('dec','解密模式','偵測到加密檔，貼上 8＋1 復原詞');
   } else {
     btn.textContent='加密檔案';
     btn.style.background='';
@@ -772,7 +759,7 @@ async function dzDropUnified(e){
   if(fileIsEnc){
     btn.textContent='解密檔案';btn.style.background='var(--green)';
     lbl.textContent='已選擇加密檔案';
-    setActionHint('dec','解密模式',fileCipherVersion===3?'偵測到 CIPHER3，輸入原本密碼':'偵測到加密檔，貼上 8＋1 復原詞');
+    setActionHint('dec','解密模式','偵測到加密檔，貼上 8＋1 復原詞');
   } else {
     btn.textContent='加密檔案';btn.style.background='';
     lbl.textContent='已選擇檔案';
@@ -786,7 +773,7 @@ async function doFileUnified(){
 }
 
 function clearFileUnified(){
-  unifiedFile=null; encFile=null; decFile=null; fileIsEnc=false;fileCipherVersion=0;
+  unifiedFile=null; encFile=null; decFile=null; fileIsEnc=false;
   document.getElementById('fname-unified').textContent='';
   document.getElementById('fpw-unified').value='';
   document.getElementById('fpw-unified').type='password';
@@ -804,7 +791,7 @@ function clearFileUnified(){
   const btn=document.getElementById('file-action-btn');
   btn.textContent='加密檔案';btn.style.background='';
   document.getElementById('file-input-lbl').textContent='選擇檔案';
-  setRecoveryUi('file',true,false);
+  setRecoveryUi('file',true);
   setActionHint('idle','等待選擇','選擇 .enc 檔案會自動切換為解密模式');
   if(_clearTimer){clearTimeout(_clearTimer);_clearTimer=null;}
   document.getElementById('sb').innerHTML='';
@@ -857,7 +844,7 @@ function clearAllPanels(){
   // 隱藏舊版欄位
   ['pw-enc','pw-dec','cin','pt','cout','pout'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   // 檔案模式
-  unifiedFile=null;encFile=null;decFile=null;fileIsEnc=false;fileCipherVersion=0;
+  unifiedFile=null;encFile=null;decFile=null;fileIsEnc=false;
   ['fpw-unified','fpw-enc','fpw-dec'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   const filePw=document.getElementById('fpw-unified');if(filePw)filePw.type='password';
   const fileToggle=document.getElementById('toggle-recovery-file');if(fileToggle)fileToggle.textContent='顯示';
@@ -869,7 +856,7 @@ function clearAllPanels(){
   updateStrength('','sbar2','slbl2');
   const fileBtn=document.getElementById('file-action-btn');
   if(fileBtn){fileBtn.textContent='加密檔案';fileBtn.style.background='';}
-  setRecoveryUi('file',true,false);
+  setRecoveryUi('file',true);
 }
 
 function setErr(el,msg){el.value=msg;el.style.color=var_red();}
@@ -1090,7 +1077,7 @@ async function doFileDec(){
   document.getElementById('fdec-result').classList.remove('show');
 
   if(!cryptoReady){showFileErr('Argon2id 模組尚未就緒');return;}
-  if(!pw){showFileErr(fileCipherVersion===3?'請輸入舊版密碼':'請貼上 8＋1 復原詞');return;}
+  if(!pw){showFileErr('請貼上 8＋1 復原詞');return;}
   if(!decFile){showFileErr('請選擇檔案');return;}
 
   try{
@@ -1098,13 +1085,10 @@ async function doFileDec(){
     btn.disabled=true;
     btn.textContent='正在驗證並解密…';
     const raw=await decFile.arrayBuffer();
-    let cipher;
-    if(CipherV4.isV4File(raw))cipher=CipherV4;
-    else if(CipherV3.isV3File(raw))cipher=CipherV3;
-    else if(CipherV3.isLegacyFile(raw))throw new CipherV4.CipherV4Error('LEGACY_FORMAT','Legacy file');
-    else throw new CipherV4.CipherV4Error('INVALID_MAGIC','Invalid file');
+    if(CipherV4.isLegacyFile(raw))throw new CipherV4.CipherV4Error('LEGACY_FORMAT','Legacy file');
+    if(!CipherV4.isV4File(raw))throw new CipherV4.CipherV4Error('INVALID_MAGIC','Invalid file');
     stat('正在使用 Argon2id 衍生金鑰','ok');
-    const result=await cipher.decryptFile(raw,pw,{
+    const result=await CipherV4.decryptFile(raw,pw,{
       onProgress:ratio=>setProgBar(Math.max(10,Math.floor(ratio*90)))
     });
 
@@ -1134,10 +1118,10 @@ async function doFileDec(){
     setProgBar(null);
 
     if(e&&e.code==='AUTH_FAILED') recordFail();
-    if(e&&e.code==='LEGACY_FORMAT') showFileErr('舊版 PBKDF2 加密檔案不受支援');
-    else if(e&&e.code==='INVALID_MAGIC') showFileErr('不是有效的 CIPHER4 或 CIPHER3 加密檔案');
+    if(e&&e.code==='LEGACY_FORMAT') showFileErr('舊版加密檔案不受支援');
+    else if(e&&e.code==='INVALID_MAGIC') showFileErr('不是有效的 CIPHER4 加密檔案');
     else if(e&&['INVALID_WORD_COUNT','UNKNOWN_WORD','CHECKSUM_MISMATCH'].includes(e.code)) showFileErr(e.message);
-    else showFileErr('解密失敗 — 復原詞／密碼錯誤、格式無效或檔案已遭修改');
+    else showFileErr('解密失敗 — 復原詞錯誤、格式無效或檔案已遭修改');
   }finally{
     btn.disabled=!cryptoReady;
     btn.textContent='解密檔案';
@@ -1189,14 +1173,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   const textBtn=document.getElementById('main-action-btn');
   const fileBtn=document.getElementById('file-action-btn');
   try{
-    CipherV3.assertReady();
     CipherV4.assertReady();
     CipherRecoveryPhrase.assertReady();
     cryptoReady=true;
     textBtn.disabled=false;
     fileBtn.disabled=false;
-    setRecoveryUi('text',true,false);
-    setRecoveryUi('file',true,false);
+    setRecoveryUi('text',true);
+    setRecoveryUi('file',true);
     setActionHint('idle','等待輸入','產生 8＋1 復原詞後加密；貼入 CIPHER4: 可解密');
   }catch(e){
     console.error(e);
